@@ -144,37 +144,141 @@ def _parse_legacy_playlist(pr: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
 async def _fetch_video_stats(client: httpx.AsyncClient, video_id: str) -> Dict[str, int]:
     try:
-        resp = await client.get(f"https://www.youtube.com/watch?v={video_id}", timeout=10.0)
-        if resp.status_code != 200:
+        text = ""
+        api_resp = await client.post(
+            "https://www.youtube.com/youtubei/v1/next",
+            json={"context": INNERTUBE_CONTEXT, "videoId": video_id},
+            timeout=10.0,
+        )
+        if api_resp.status_code == 200:
+            text = api_resp.text
+        else:
+            resp = await client.get(f"https://www.youtube.com/watch?v={video_id}", timeout=10.0)
+            if resp.status_code == 200:
+                text = resp.text
+
+        if not text:
             return {"views": 0, "likes": 0}
-        html = resp.text
-        views_match = re.search(r'"viewCount":"(\d+)"', html)
+
+        views_match = re.search(r'"viewCount":"(\d+)"', text)
         views = int(views_match.group(1)) if views_match else 0
+        if views == 0:
+            v_text = re.search(r'"viewCountText":\{"simpleText":"([\d,]+)\s+views"', text)
+            if v_text:
+                views = _parse_int_from_text(v_text.group(1))
 
         likes = 0
-        likes_match = re.search(r'"likeCount":(\d+)', html)
+        likes_match = re.search(r'"likeCount":(\d+)', text)
         if likes_match:
             likes = int(likes_match.group(1))
         else:
-            along_match = re.search(r"along with ([\d,]+) other", html)
+            along_match = re.search(r"along with ([\d,]+) other", text)
             if along_match:
                 likes = _parse_int_from_text(along_match.group(1))
             else:
-                acc_match = re.search(r'"label":"([\d,]+)\s+likes"', html)
+                acc_match = re.search(r'"label":"([\d,]+)\s+likes"', text)
                 if acc_match:
                     likes = _parse_int_from_text(acc_match.group(1))
+                else:
+                    toggle_match = re.search(r'"likeButtonViewModel".*?"title":"([\d,.]+[KMB]?)"', text)
+                    if toggle_match:
+                        likes = _parse_int_from_text(toggle_match.group(1))
         return {"views": views, "likes": likes}
     except Exception:
         return {"views": 0, "likes": 0}
 
 
+def _extract_videos_from_playlist_data(data: Dict[str, Any]) -> List[Dict[str, Any]]:
+    videos: List[Dict[str, Any]] = []
+    seen_ids = set()
+
+    for idx, rv in enumerate(_find_all_by_key(data, "playlistVideoRenderer")):
+        vid = rv.get("videoId")
+        if not vid or vid in seen_ids:
+            continue
+        seen_ids.add(vid)
+        title_runs = rv.get("title", {}).get("runs", [])
+        v_title = (
+            title_runs[0].get("text")
+            if title_runs
+            else rv.get("title", {}).get("simpleText", f"Lesson {len(videos) + 1}")
+        )
+        duration = rv.get("lengthText", {}).get("simpleText", "")
+        thumbs = rv.get("thumbnail", {}).get("thumbnails", [])
+        thumb = thumbs[-1].get("url") if thumbs else f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"
+        videos.append({
+            "video_id": vid,
+            "video_title": v_title,
+            "duration": duration,
+            "thumbnail_url": thumb,
+            "position": len(videos),
+        })
+
+    for vm in _find_all_by_key(data, "lockupViewModel"):
+        if vm.get("contentType") != "LOCKUP_CONTENT_TYPE_VIDEO":
+            continue
+        vid = vm.get("contentId")
+        if not vid or not isinstance(vid, str) or vid in seen_ids:
+            continue
+        seen_ids.add(vid)
+        meta = vm.get("metadata", {}).get("lockupMetadataViewModel", {})
+        v_title = meta.get("title", {}).get("content") or f"Lesson {len(videos) + 1}"
+
+        thumb_vm = vm.get("contentImage", {}).get("thumbnailViewModel", {})
+        sources = thumb_vm.get("image", {}).get("sources", [])
+        thumb = sources[-1].get("url") if sources else f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"
+
+        duration = ""
+        for ov in thumb_vm.get("overlays", []):
+            badges = (
+                ov.get("thumbnailBottomOverlayViewModel", {}).get("badges", [])
+                or ov.get("thumbnailOverlayBadgeViewModel", {}).get("thumbnailBadges", [])
+            )
+            for b in badges:
+                txt = b.get("thumbnailBadgeViewModel", {}).get("text", "")
+                if txt and ":" in txt:
+                    duration = txt
+                    break
+            if duration:
+                break
+
+        videos.append({
+            "video_id": vid,
+            "video_title": v_title,
+            "duration": duration,
+            "thumbnail_url": thumb,
+            "position": len(videos),
+        })
+
+    return videos
+
+
+async def _fetch_playlist_json(client: httpx.AsyncClient, playlist_id: str) -> Optional[Dict[str, Any]]:
+    try:
+        api_resp = await client.post(
+            "https://www.youtube.com/youtubei/v1/browse",
+            json={"context": INNERTUBE_CONTEXT, "browseId": f"VL{playlist_id}"},
+            timeout=15.0,
+        )
+        if api_resp.status_code == 200:
+            data = api_resp.json()
+            if _extract_videos_from_playlist_data(data):
+                return data
+    except Exception:
+        pass
+
+    try:
+        resp = await client.get(f"https://www.youtube.com/playlist?list={playlist_id}", timeout=15.0)
+        if resp.status_code == 200:
+            return _extract_yt_initial_data(resp.text)
+    except Exception:
+        pass
+    return None
+
+
 async def fetch_playlist_details(playlist_id: str) -> Dict[str, Any]:
     async with httpx.AsyncClient(headers=YT_HEADERS, follow_redirects=True) as client:
-        resp = await client.get(f"https://www.youtube.com/playlist?list={playlist_id}", timeout=15.0)
-        if resp.status_code != 200:
-            return {"videos": [], "total_views": 0, "total_likes": 0, "title": "", "channel_name": ""}
-
-        data = _extract_yt_initial_data(resp.text)
+        data = await _fetch_playlist_json(client, playlist_id)
         if not data:
             return {"videos": [], "total_views": 0, "total_likes": 0, "title": "", "channel_name": ""}
 
@@ -185,26 +289,7 @@ async def fetch_playlist_details(playlist_id: str) -> Dict[str, Any]:
         header_views_text = header.get("viewCountText", {}).get("simpleText", "")
         total_views = _parse_int_from_text(header_views_text)
 
-        raw_videos = _find_all_by_key(data, "playlistVideoRenderer")
-        videos: List[Dict[str, Any]] = []
-        seen_ids = set()
-        for idx, rv in enumerate(raw_videos):
-            vid = rv.get("videoId")
-            if not vid or vid in seen_ids:
-                continue
-            seen_ids.add(vid)
-            title_runs = rv.get("title", {}).get("runs", [])
-            v_title = title_runs[0].get("text") if title_runs else rv.get("title", {}).get("simpleText", f"Lesson {idx + 1}")
-            duration = rv.get("lengthText", {}).get("simpleText", "")
-            thumbs = rv.get("thumbnail", {}).get("thumbnails", [])
-            thumb = thumbs[-1].get("url") if thumbs else f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"
-            videos.append({
-                "video_id": vid,
-                "video_title": v_title,
-                "duration": duration,
-                "thumbnail_url": thumb,
-                "position": len(videos),
-            })
+        videos = _extract_videos_from_playlist_data(data)
 
         total_likes = 0
         if videos:
@@ -231,19 +316,16 @@ async def fetch_playlist_details(playlist_id: str) -> Dict[str, Any]:
 async def _enrich_playlist_candidate(client: httpx.AsyncClient, candidate: Dict[str, Any]) -> Dict[str, Any]:
     pid = candidate["playlist_id"]
     try:
-        resp = await client.get(f"https://www.youtube.com/playlist?list={pid}", timeout=12.0)
-        if resp.status_code != 200:
-            return {**candidate, "total_views": 0, "total_likes": 0}
-        data = _extract_yt_initial_data(resp.text)
+        data = await _fetch_playlist_json(client, pid)
         if not data:
             return {**candidate, "total_views": 0, "total_likes": 0}
 
         header = data.get("header", {}).get("playlistHeaderRenderer", {})
         total_views = _parse_int_from_text(header.get("viewCountText", {}).get("simpleText", ""))
 
-        raw_videos = _find_all_by_key(data, "playlistVideoRenderer")
-        video_count = candidate.get("video_count") or len(raw_videos)
-        first_vid = raw_videos[0].get("videoId") if raw_videos else None
+        videos = _extract_videos_from_playlist_data(data)
+        video_count = candidate.get("video_count") or len(videos)
+        first_vid = videos[0]["video_id"] if videos else None
 
         total_likes = 0
         if first_vid:
