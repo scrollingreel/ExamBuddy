@@ -202,6 +202,26 @@ async def get_roadmap(
     return _serialize_roadmap(roadmap, include_videos=True)
 
 
+@router.delete("/roadmaps/{roadmap_id}")
+async def delete_roadmap(
+    roadmap_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    user: Optional[User] = Depends(get_current_user_optional),
+):
+    res = await db.execute(select(LearningRoadmap).filter(LearningRoadmap.id == roadmap_id))
+    roadmap = res.scalars().first()
+    if not roadmap:
+        raise HTTPException(status_code=404, detail="Roadmap not found")
+
+    if roadmap.user_id is not None:
+        if not user or (roadmap.user_id != user.id and getattr(user, "role", None) != "ADMIN"):
+            raise HTTPException(status_code=403, detail="Not authorized to delete this roadmap")
+
+    await db.delete(roadmap)
+    await db.commit()
+    return {"deleted": True, "id": str(roadmap_id)}
+
+
 @router.post("/roadmaps/{roadmap_id}/videos/{video_id}/toggle")
 async def toggle_video_progress(
     roadmap_id: UUID,

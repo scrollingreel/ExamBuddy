@@ -26,6 +26,7 @@ import {
     Search,
     Sparkles,
     ThumbsUp,
+    Trash2,
 } from "lucide-react";
 
 interface PlaylistResult {
@@ -75,6 +76,7 @@ export default function LearningRoadmapPage() {
 
     const [savedRoadmaps, setSavedRoadmaps] = useState<SavedRoadmap[]>([]);
     const [roadmapsLoading, setRoadmapsLoading] = useState(true);
+    const [deletingId, setDeletingId] = useState<string | null>(null);
 
     const fetchSavedRoadmaps = async () => {
         setRoadmapsLoading(true);
@@ -185,6 +187,37 @@ export default function LearningRoadmapPage() {
             alert(err.message || "Could not create roadmap");
         } finally {
             setCreatingId(null);
+        }
+    };
+
+    const handleDeleteRoadmap = async (roadmapId: string) => {
+        setDeletingId(roadmapId);
+        try {
+            const token = localStorage.getItem("token");
+            const headers: HeadersInit = {};
+            if (token && user) {
+                headers["Authorization"] = `Bearer ${token}`;
+            }
+            const res = await fetch(`${API_BASE_URL}/learning/roadmaps/${roadmapId}`, {
+                method: "DELETE",
+                headers,
+            });
+            if (!res.ok && res.status !== 404) {
+                throw new Error("Failed to remove roadmap");
+            }
+            setSavedRoadmaps((prev) => prev.filter((r) => r.id !== roadmapId));
+            const raw = localStorage.getItem(GUEST_ROADMAPS_KEY);
+            if (raw) {
+                const guestIds: string[] = JSON.parse(raw);
+                localStorage.setItem(
+                    GUEST_ROADMAPS_KEY,
+                    JSON.stringify(guestIds.filter((id) => id !== roadmapId))
+                );
+            }
+        } catch (err: any) {
+            alert(err.message || "Could not remove roadmap");
+        } finally {
+            setDeletingId(null);
         }
     };
 
@@ -352,12 +385,26 @@ export default function LearningRoadmapPage() {
                                         )}
                                     </div>
                                 </CardContent>
-                                <CardFooter className="border-t pt-3">
-                                    <Button variant="secondary" className="w-full" asChild>
+                                <CardFooter className="border-t pt-3 flex gap-2">
+                                    <Button variant="secondary" className="flex-1" asChild>
                                         <Link href={`/dashboard/learning/${rm.id}`}>
                                             Continue Learning
                                             <ArrowRight className="ml-2 h-4 w-4" />
                                         </Link>
+                                    </Button>
+                                    <Button
+                                        variant="outline"
+                                        size="icon"
+                                        title="Remove playlist"
+                                        disabled={deletingId === rm.id}
+                                        onClick={() => handleDeleteRoadmap(rm.id)}
+                                        className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/30"
+                                    >
+                                        {deletingId === rm.id ? (
+                                            <Loader2 className="h-4 w-4 animate-spin" />
+                                        ) : (
+                                            <Trash2 className="h-4 w-4" />
+                                        )}
                                     </Button>
                                 </CardFooter>
                             </Card>
