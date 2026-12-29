@@ -2,7 +2,7 @@
 
 import { useProfile } from "@/hooks/use-profile";
 import { cn } from "@/lib/utils";
-import { BookOpen, CreditCard, FileText, GraduationCap, LayoutDashboard, LogOut, Menu, Settings, Trophy, Briefcase } from "lucide-react";
+import { BookOpen, CreditCard, FileText, GraduationCap, LayoutDashboard, LogOut, Menu, Settings, Trophy, Briefcase, Map } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 
 const sidebarItems = [
     { href: "/dashboard", icon: LayoutDashboard, label: "Overview" },
+    { href: "/dashboard/learning", icon: Map, label: "Learning Roadmap" },
     { href: "/dashboard/notes", icon: BookOpen, label: "Notes Library" },
     { href: "/dashboard/sessional-papers", icon: FileText, label: "Sessional Papers" },
     { href: "/dashboard/university-papers", icon: GraduationCap, label: "University Papers" },
@@ -35,6 +36,7 @@ export function SidebarContent({ className, onLinkClick }: SidebarContentProps) 
     if (isGuest) {
         displayItems = displayItems.filter(item => [
             "/dashboard",
+            "/dashboard/learning",
             "/dashboard/notes",
             "/dashboard/sessional-papers",
             "/dashboard/university-papers",

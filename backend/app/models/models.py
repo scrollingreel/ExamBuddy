@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Boolean, DateTime, ForeignKey, Enum as SQLEnum, Integer, Text, Float
+from sqlalchemy import Column, String, Boolean, DateTime, ForeignKey, Enum as SQLEnum, Integer, BigInteger, Text, Float
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 import uuid
@@ -216,5 +216,44 @@ class MockTestSubmission(Base):
     submitted_at = Column(DateTime, default=datetime.utcnow, index=True)
     
     user = relationship("User")
+
+
+class LearningRoadmap(Base):
+    __tablename__ = "learning_roadmaps"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    topic = Column(String, nullable=False)
+    playlist_id = Column(String, nullable=False)
+    playlist_title = Column(String, nullable=False)
+    channel_name = Column(String, nullable=True)
+    thumbnail_url = Column(String, nullable=True)
+    total_views = Column(BigInteger, default=0)
+    total_likes = Column(BigInteger, default=0)
+    video_count = Column(Integer, default=0)
+    roadmap_json = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    user = relationship("User")
+    videos = relationship("RoadmapVideoProgress", back_populates="roadmap", cascade="all, delete-orphan", order_by="RoadmapVideoProgress.position")
+
+
+class RoadmapVideoProgress(Base):
+    __tablename__ = "roadmap_video_progress"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    roadmap_id = Column(UUID(as_uuid=True), ForeignKey("learning_roadmaps.id", ondelete="CASCADE"), nullable=False, index=True)
+    video_id = Column(String, nullable=False)
+    video_title = Column(String, nullable=False)
+    duration = Column(String, nullable=True)
+    thumbnail_url = Column(String, nullable=True)
+    position = Column(Integer, nullable=False, default=0)
+    is_completed = Column(Boolean, default=False)
+    quiz_json = Column(Text, nullable=True)
+    quiz_score = Column(Integer, nullable=True)
+    quiz_total = Column(Integer, nullable=True)
+    completed_at = Column(DateTime, nullable=True)
+
+    roadmap = relationship("LearningRoadmap", back_populates="videos")
 
 

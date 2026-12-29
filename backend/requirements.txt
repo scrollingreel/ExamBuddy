@@ -9,3 +9,5 @@ email-validator
 supabase
 razorpay
 python-dotenv
+httpx
+google-generativeai
