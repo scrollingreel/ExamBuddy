@@ -9,6 +9,8 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { useScript } from "@/hooks/use-script";
 import { API_BASE_URL } from "@/lib/config";
+import { useProfile } from "@/hooks/use-profile";
+import { LoginRequiredDialog } from "@/components/auth/login-required-dialog";
 
 interface RazorpayOrder {
     order_id: string;
@@ -19,6 +21,8 @@ interface RazorpayOrder {
 }
 
 export default function SubscriptionPage() {
+    const { user, isGuest } = useProfile();
+    const [showLoginDialog, setShowLoginDialog] = useState(false);
     const [loading, setLoading] = useState<string | null>(null);
     const [isPricesLoading, setIsPricesLoading] = useState(true);
     const [prices, setPrices] = useState({ semester: 0, yearly: 0 });
@@ -83,6 +87,11 @@ export default function SubscriptionPage() {
 
     const handleManualSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (isGuest || !user) {
+            setIsManualOpen(false);
+            setShowLoginDialog(true);
+            return;
+        }
         if (!screenshot) return alert("Please upload a screenshot");
 
         setManualLoading(true);
@@ -151,7 +160,14 @@ export default function SubscriptionPage() {
                     <CardFooter className="flex-col gap-2">
                         <Button
                             className="w-full"
-                            onClick={() => { setManualPlan("SEMESTER"); setIsManualOpen(true); }}
+                            onClick={() => {
+                                if (isGuest || !user) {
+                                    setShowLoginDialog(true);
+                                    return;
+                                }
+                                setManualPlan("SEMESTER");
+                                setIsManualOpen(true);
+                            }}
                         >
                             Pay Manually (QR)
                         </Button>
@@ -181,7 +197,14 @@ export default function SubscriptionPage() {
                     <CardFooter className="flex-col gap-2">
                         <Button
                             className="w-full bg-purple-600 hover:bg-purple-700"
-                            onClick={() => { setManualPlan("YEARLY"); setIsManualOpen(true); }}
+                            onClick={() => {
+                                if (isGuest || !user) {
+                                    setShowLoginDialog(true);
+                                    return;
+                                }
+                                setManualPlan("YEARLY");
+                                setIsManualOpen(true);
+                            }}
                         >
                             Pay Manually (QR)
                         </Button>
@@ -240,6 +263,12 @@ export default function SubscriptionPage() {
                     </form>
                 </DialogContent>
             </Dialog>
+
+            <LoginRequiredDialog
+                isOpen={showLoginDialog}
+                onClose={() => setShowLoginDialog(false)}
+                action="premium"
+            />
         </div>
     );
 }

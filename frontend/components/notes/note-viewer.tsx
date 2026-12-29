@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
     Dialog,
     DialogContent,
@@ -7,6 +8,8 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { X, Download, Share2 } from "lucide-react";
+import { useProfile } from "@/hooks/use-profile";
+import { LoginRequiredDialog } from "@/components/auth/login-required-dialog";
 
 interface NoteViewerProps {
     isOpen: boolean;
@@ -18,6 +21,8 @@ interface NoteViewerProps {
 }
 
 export function NoteViewer({ isOpen, onClose, title, fileUrl, isPremium, shareUrl }: NoteViewerProps) {
+    const { user, isGuest } = useProfile();
+    const [showLoginDialog, setShowLoginDialog] = useState(false);
     const isPdf = fileUrl.toLowerCase().includes(".pdf");
     const isLocal = fileUrl.includes("localhost") || fileUrl.includes("127.0.0.1");
 
@@ -41,11 +46,21 @@ export function NoteViewer({ isOpen, onClose, title, fileUrl, isPremium, shareUr
                         }}>
                             <Share2 className="h-4 w-4 mr-2" /> Share
                         </Button>
-                        <Button variant="default" size="sm" asChild>
-                            <a href={fileUrl} download target="_blank" rel="noopener noreferrer">
+                        {isGuest || !user ? (
+                            <Button
+                                variant="default"
+                                size="sm"
+                                onClick={() => setShowLoginDialog(true)}
+                            >
                                 <Download className="h-4 w-4 mr-2" /> Download
-                            </a>
-                        </Button>
+                            </Button>
+                        ) : (
+                            <Button variant="default" size="sm" asChild>
+                                <a href={fileUrl} download target="_blank" rel="noopener noreferrer">
+                                    <Download className="h-4 w-4 mr-2" /> Download
+                                </a>
+                            </Button>
+                        )}
                     </div>
                 </DialogHeader>
                 <div className="flex-1 w-full bg-slate-100 dark:bg-slate-900 overflow-hidden rounded-md relative group">
@@ -67,6 +82,11 @@ export function NoteViewer({ isOpen, onClose, title, fileUrl, isPremium, shareUr
                     )}
                 </div>
             </DialogContent>
+            <LoginRequiredDialog
+                isOpen={showLoginDialog}
+                onClose={() => setShowLoginDialog(false)}
+                action="download"
+            />
         </Dialog>
     );
 }

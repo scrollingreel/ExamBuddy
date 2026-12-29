@@ -33,7 +33,13 @@ export function SidebarContent({ className, onLinkClick }: SidebarContentProps) 
     let displayItems = [...sidebarItems];
 
     if (isGuest) {
-        displayItems = displayItems.filter(item => ["/dashboard", "/dashboard/notes", "/dashboard/sessional-papers", "/dashboard/university-papers"].includes(item.href));
+        displayItems = displayItems.filter(item => [
+            "/dashboard",
+            "/dashboard/notes",
+            "/dashboard/sessional-papers",
+            "/dashboard/university-papers",
+            "/dashboard/subscription",
+        ].includes(item.href));
     }
 
     // Add Admin Settings ONLY if user is ADMIN

@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/dialog";
 import { Book, Download, FileText, Loader2, Plus, Search, Eye, Share2 } from "lucide-react";
 import { NoteViewer } from "@/components/notes/note-viewer";
+import { LoginRequiredDialog } from "@/components/auth/login-required-dialog";
 
 interface Note {
     id: string;
@@ -49,6 +50,7 @@ export default function SessionalPapersPage() {
 
     // Viewer State
     const [viewingNote, setViewingNote] = useState<Note | null>(null);
+    const [showLoginDialog, setShowLoginDialog] = useState(false);
 
     // Upload Form State
     const [uploadLoading, setUploadLoading] = useState(false);
@@ -62,7 +64,7 @@ export default function SessionalPapersPage() {
     const [selectedSemester, setSelectedSemester] = useState<number | "ALL">("ALL");
     const [selectedBranch, setSelectedBranch] = useState<string>("ALL");
 
-    const { user, loading: profileLoading } = useProfile();
+    const { user, isGuest, loading: profileLoading } = useProfile();
     const [initDone, setInitDone] = useState(false);
 
     // Fetch User Profile first
@@ -386,15 +388,25 @@ export default function SessionalPapersPage() {
                                         >
                                             <Share2 className="mr-2 h-4 w-4" /> Share
                                         </Button>
-                                        <Button
-                                            variant={note.is_premium ? "default" : "secondary"}
-                                            className="flex-1"
-                                            asChild
-                                        >
-                                            <a href={note.file_url} download target="_blank" rel="noopener noreferrer">
+                                        {isGuest || !user ? (
+                                            <Button
+                                                variant={note.is_premium ? "default" : "secondary"}
+                                                className="flex-1"
+                                                onClick={() => setShowLoginDialog(true)}
+                                            >
                                                 <Download className="mr-2 h-4 w-4" /> Download
-                                            </a>
-                                        </Button>
+                                            </Button>
+                                        ) : (
+                                            <Button
+                                                variant={note.is_premium ? "default" : "secondary"}
+                                                className="flex-1"
+                                                asChild
+                                            >
+                                                <a href={note.file_url} download target="_blank" rel="noopener noreferrer">
+                                                    <Download className="mr-2 h-4 w-4" /> Download
+                                                </a>
+                                            </Button>
+                                        )}
                                     </div>
                                 )}
                             </CardFooter>
@@ -419,6 +431,12 @@ export default function SessionalPapersPage() {
                     shareUrl={typeof window !== "undefined" ? `${window.location.origin}/dashboard/sessional-papers?id=${viewingNote.id}` : undefined}
                 />
             )}
+
+            <LoginRequiredDialog
+                isOpen={showLoginDialog}
+                onClose={() => setShowLoginDialog(false)}
+                action="download"
+            />
         </div>
     );
 }
