@@ -14,6 +14,16 @@ YT_HEADERS = {
         "Chrome/124.0.0.0 Safari/537.36"
     ),
     "Accept-Language": "en-US,en;q=0.9",
+    "Cookie": "CONSENT=YES+cb.20210328-17-p0.en+FX+999; SOCS=CAESHAgBEhJnd3NfMjAyMzA4MTAtMF9SQzIaAmVuIAEaBgiA_LyaBg",
+}
+
+INNERTUBE_CONTEXT = {
+    "client": {
+        "clientName": "WEB",
+        "clientVersion": "2.20240501.00.00",
+        "hl": "en",
+        "gl": "US",
+    }
 }
 
 
@@ -254,15 +264,28 @@ async def _enrich_playlist_candidate(client: httpx.AsyncClient, candidate: Dict[
 
 
 async def search_youtube_playlists(query: str, limit: int = 8) -> List[Dict[str, Any]]:
-    encoded = quote_plus(query)
-    url = f"https://www.youtube.com/results?search_query={encoded}&sp=EgIQAw%253D%253D"
-
     async with httpx.AsyncClient(headers=YT_HEADERS, follow_redirects=True) as client:
-        resp = await client.get(url, timeout=15.0)
-        if resp.status_code != 200:
-            return []
+        data = None
+        # Primary: YouTube InnerTube JSON API (no API key required, avoids HTML consent walls)
+        try:
+            api_resp = await client.post(
+                "https://www.youtube.com/youtubei/v1/search",
+                json={"context": INNERTUBE_CONTEXT, "query": query, "params": "EgIQAw%3D%3D"},
+                timeout=15.0,
+            )
+            if api_resp.status_code == 200:
+                data = api_resp.json()
+        except Exception:
+            data = None
 
-        data = _extract_yt_initial_data(resp.text)
+        # Fallback: HTML page ytInitialData
+        if not data:
+            encoded = quote_plus(query)
+            url = f"https://www.youtube.com/results?search_query={encoded}&sp=EgIQAw%253D%253D"
+            resp = await client.get(url, timeout=15.0)
+            if resp.status_code == 200:
+                data = _extract_yt_initial_data(resp.text)
+
         if not data:
             return []
 

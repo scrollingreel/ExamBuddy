@@ -122,7 +122,15 @@ export default function LearningRoadmapPage() {
             const res = await fetch(
                 `${API_BASE_URL}/learning/search?q=${encodeURIComponent(topic.trim())}`
             );
-            if (!res.ok) throw new Error("Failed to search YouTube playlists");
+            if (!res.ok) {
+                const errData = await res.json().catch(() => ({}));
+                throw new Error(
+                    errData.detail ||
+                        (res.status === 404
+                            ? "Learning API not found (backend may still be deploying). Please try again in a minute."
+                            : `Failed to search YouTube playlists (HTTP ${res.status})`)
+                );
+            }
             const data = await res.json();
             setPlaylists(data.playlists || []);
             if (!data.playlists || data.playlists.length === 0) {
